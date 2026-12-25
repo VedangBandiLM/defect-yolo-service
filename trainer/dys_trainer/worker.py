@@ -91,9 +91,11 @@ def run_job(job_dir: Path) -> int:
         from .common import cuda_usable
         from .train import resolve_device, run as train_run
 
+        require_gpu = bool(request.get("requireGpu"))
         device, label, fallback, detail = resolve_device(settings["device"], bool(settings["cpuFallback"]),
-                                                         lambda i: cuda_usable(torch, i))
-        log(f"device {label} (requested {settings['device']})" + (f"; fallback: {fallback}" if fallback else ""))
+                                                         lambda i: cuda_usable(torch, i), require_gpu=require_gpu)
+        log(f"device {label} (requested {settings['device']}" + (", GPU required" if require_gpu else "") + ")"
+            + (f"; fallback: {fallback}" if fallback else ""))
         reporter.update(event="device", data={"detail": detail}, device=label, deviceRequested=settings["device"],
                         deviceFallback=fallback)
         reporter.update(event="state", state="training", progress=0.05)

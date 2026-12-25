@@ -14,10 +14,17 @@ package format.
 Status: work in progress, for internal research and testing. Nothing here has been shown to be fit for production
 use.
 
+## Installing on a Windows PC
+
+[docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md) explains how to set up a training PC, online or from an offline
+bundle: `install\Install-DefectYolo.ps1` picks the PyTorch build for the GPU, installs both services and starts them
+with Windows, and `install\Check-DefectYolo.ps1` tells whether the PC is ready, for example before a demo.
+
 ## Layout
 
 ```
-docs/       CONTRACT.md (the formats and APIs), LICENSING.md
+docs/       CONTRACT.md (the formats and APIs), INSTALL-WINDOWS.md, LICENSING.md
+install/    the Windows installer, readiness check and uninstaller (PowerShell)
 spec/       shared test vectors (golden files) both sides test against
 trainer/    the trainer service (Python)
 inference/  the inference service and engine (.NET)

@@ -62,7 +62,7 @@ def default_worker_command(job_dir: Path) -> list[str]:
 
 class JobManager:
     def __init__(self, data_root: Path, weights_dir: Path, watchdog_minutes: float = 20.0, worker_command=None,
-                 poll_seconds: float = 0.5, log=None):
+                 poll_seconds: float = 0.5, log=None, preflight=None):
         self.data_root = Path(data_root).resolve()
         self.jobs_dir = self.data_root / "jobs"
         self.weights_dir = Path(weights_dir)
@@ -79,6 +79,8 @@ class JobManager:
         self._stop = False
         self._thread: threading.Thread | None = None
         self._lease_until = 0.0
+        # called just before each worker starts: returns the readiness problems ([] when ready); see Readiness
+        self.preflight = preflight
 
     # ------------------------------------------------------------------ lifecycle
 
@@ -279,6 +281,8 @@ class JobManager:
         state = read_json(job_dir / STATE_FILE)
         if state.get("state") != "queued":
             return
+        if self._refused_by_preflight(job_id, job_dir, state):
+            return
         request = read_json(job_dir / "request.json")
         watchdog = float(request.get("settings", {}).get("watchdogMinutes") or self.watchdog_minutes) * 60.0
         env = dict(os.environ)
@@ -327,6 +331,25 @@ class JobManager:
             self._finish_unfinished(job_id, f"the worker ended with exit code {code} without a result")
         state = read_json(job_dir / STATE_FILE)
         self.log(f"job {job_id} ended: {state.get('state')}" + (f" ({state.get('error')})" if state.get("error") else ""))
+
+    def _refused_by_preflight(self, job_id: str, job_dir: Path, state: dict) -> bool:
+        """Runs the readiness checks again just before the worker starts. A machine that is no longer ready (a GPU
+        that went away, a full disk) fails the job here, so it is never trained on the wrong device."""
+        if self.preflight is None:
+            return False
+        try:
+            problems = list(self.preflight() or [])
+        except Exception as exc:
+            problems = [{"code": "internal", "message": f"the readiness check failed: {type(exc).__name__}: {exc}"}]
+        if not problems:
+            return False
+        reason = "not started: this machine is not ready to train: " + "; ".join(
+            f"{p.get('message')} ({p.get('code')})" for p in problems)
+        state.update(state="failed", error=reason, problems=problems, finishedUtc=utc_now(), paused=False,
+                     pauseReason=None)
+        write_json(job_dir / STATE_FILE, state)
+        self.log(f"job {job_id}: {reason}")
+        return True
 
     def _finish_unfinished(self, job_id: str | None, reason: str, force: bool = False) -> None:
         """After the worker is gone: a job that is not in a final state fails with `reason`; work/ is removed."""

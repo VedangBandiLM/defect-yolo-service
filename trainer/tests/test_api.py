@@ -21,6 +21,17 @@ from .helpers import remove, temp_dir
 FAKE = str(Path(__file__).resolve().parent / "fake_worker.py")
 
 
+def ready_result(**over) -> dict:
+    """A readiness result as readiness.collect returns it, for a ready machine without a GPU."""
+    doc = {"ready": True, "checkedUtc": "2026-12-26T08:00:00Z", "requireGpu": False,
+           "gpu": {"usable": False, "name": None, "capability": None, "driver": None, "torchCuda": None,
+                   "reason": "stand-in: no GPU"},
+           "problems": [], "warnings": [{"code": "gpu", "message": "No usable GPU, so jobs run on the CPU."}],
+           "checks": [], "device": {"cudaAvailable": False, "usable": False, "reason": "stand-in: no GPU", "gpu": None}}
+    doc.update(over)
+    return doc
+
+
 class Client:
     def __init__(self, base: str):
         self.base = base
@@ -51,10 +62,11 @@ class ApiTestBase(unittest.TestCase):
         (cls.weights / "yolo26n-cls.pt").write_bytes(b"stand-in weights")
         cls.ds = generate_dataset(cls.tmp / "ds", per_class=4, size_range=(30, 50), long_every=0)
         cls.service = Service(cls.tmp / "root", cls.weights, watchdog_minutes=cls.watchdog_minutes,
-                              worker_command=lambda d: [sys.executable, FAKE, str(d)], check_device=False,
+                              worker_command=lambda d: [sys.executable, FAKE, str(d)], checker=ready_result,
                               log=lambda m: None)
         cls.service.jobs.poll = 0.1
         cls.service.start()
+        cls.service.readiness.wait(10)  # the stand-in check is instant; wait for it so jobs are accepted
         cls.server = make_server(cls.service, "127.0.0.1", 0)
         cls.thread = threading.Thread(target=cls.server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True)
         cls.thread.start()

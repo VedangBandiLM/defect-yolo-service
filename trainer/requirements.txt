@@ -1,11 +1,12 @@
-# defect-yolo-service trainer: Python 3.11.
-# Tested on Windows 11 with Python 3.11.0. Exact versions of every package, direct and transitive, are in
-# requirements.lock.txt.
+# defect-yolo-service trainer: Python 3.11. The direct dependencies; the doctor and GET /v1/health check these names
+# strictly against the lock of the installed PyTorch variant.
 #
-# PyTorch comes from the PyTorch index. torch==2.6.0 matches both builds (pip ignores the local "+cpu" or "+cu124"
-# part when the pin has none):
-#   GPU (CUDA 12.4): pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu124
-#   CPU only:        pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+# The exact version of every package, direct and transitive, is in requirements/: one lock per PyTorch variant
+# (cu124.txt for NVIDIA GPUs below compute capability 10.0, the tested default; cu128.txt for 10.0 and up, not yet
+# tested on a GPU; cpu.txt without a GPU), each including common.txt. install/Install-DefectYolo.ps1 picks the
+# variant from the GPU. By hand, for example:
+#   pip install --no-deps torch==2.6.0+cu124 torchvision==0.21.0+cu124 --index-url https://download.pytorch.org/whl/cu124
+#   pip install -r requirements/cu124.txt
 # The service itself uses only the standard library; these packages are for training, export and evaluation.
 torch==2.6.0
 torchvision==0.21.0

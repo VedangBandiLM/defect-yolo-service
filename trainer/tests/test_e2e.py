@@ -59,9 +59,14 @@ class EndToEndTests(unittest.TestCase):
         if WEIGHTS is None:
             raise unittest.SkipTest("no weights folder: set DYS_TEST_WEIGHTS to run the end-to-end tests")
         cls.tmp = temp_dir("dys-e2e-")
-        cls.service = Service(cls.tmp / "root", WEIGHTS, watchdog_minutes=10, check_device=False,
-                              log=lambda m: None)
+        cls.service = Service(cls.tmp / "root", WEIGHTS, watchdog_minutes=10, log=lambda m: None)
         cls.service.start()
+        ready = cls.service.readiness.wait(300)  # the real checks: packages, PyTorch, GPU, weights, data root
+        if not ready or not ready["ready"]:
+            cls.service.stop()
+            remove(cls.tmp)
+            raise unittest.SkipTest("this machine is not ready to train: " + "; ".join(
+                p["message"] for p in (ready or {}).get("problems", [{"message": "the check did not finish"}])))
         cls.server = make_server(cls.service, "127.0.0.1", 0)
         threading.Thread(target=cls.server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True).start()
         cls.base = f"http://127.0.0.1:{cls.server.server_address[1]}"
