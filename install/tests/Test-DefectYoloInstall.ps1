@@ -291,6 +291,20 @@ try {
         Assert-True ($out -match "Start-ScheduledTask -TaskName 'DefectYoloTrainer'") 'task start printed'
         Assert-True ($null -eq (Get-Service -Name 'DefectYoloInference' -ErrorAction SilentlyContinue)) 'no service exists'
     }
+    Test-Case 'the scripts start with powershell -File' {
+        # powershell -File passes every argument as text and leaves $PSScriptRoot empty in param() defaults
+        $ps = Join-Path $PSHOME 'powershell.exe'
+        $common = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File')
+        $r = Invoke-Process -FilePath $ps -Arguments ($common + @((Join-Path $repo 'install\Install-DefectYolo.ps1'), '-InstallDir', (Join-Path $scratch 'p'), '-DataDir', (Join-Path $scratch 'd'), '-Sizes', 'n,x')) -TimeoutSeconds 120
+        Assert-Equal 1 $r.ExitCode 'installer exit code for a bad size'
+        Assert-True (($r.Output -join ' ') -match "Unknown size 'x'") 'sizes given as one text n,x are split, and the installer stops'
+        Assert-True (-not (Test-Path -LiteralPath (Join-Path $scratch 'p'))) 'nothing was made'
+        $r = Invoke-Process -FilePath $ps -Arguments ($common + @((Join-Path $repo 'install\Uninstall-DefectYolo.ps1'), '-InstallDir', (Join-Path $scratch 'none'), '-DataDir', (Join-Path $scratch 'none-data'), '-WhatIf')) -TimeoutSeconds 120
+        Assert-Equal 0 $r.ExitCode 'uninstaller -WhatIf exit code'
+        $r = Invoke-Process -FilePath $ps -Arguments ($common + @((Join-Path $repo 'install\Check-DefectYolo.ps1'), '-InstallDir', (Join-Path $scratch 'none'), '-TrainerPort', '1', '-InferencePort', '2', '-NoRecheck')) -TimeoutSeconds 120
+        Assert-Equal 1 $r.ExitCode 'check exit code with nothing installed'
+        Assert-True (($r.Output -join ' ') -match 'NOT READY') 'check says NOT READY'
+    }
 } finally {
     if (Test-Path -LiteralPath $scratch) { Remove-DirectorySafe -Path $scratch -Root $scratch -RootItself }
 }

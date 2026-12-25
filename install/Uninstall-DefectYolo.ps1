@@ -10,20 +10,23 @@ In an administrator Windows PowerShell:
 
 Folders are deleted only when they carry the marker file the installer wrote (.defect-yolo-install in the program
 folder, .defect-yolo-data in the data folder), never a drive root or a system folder, and only after you confirm
-(-Confirm:$false skips the question). -WhatIf shows what would happen. The data folder is kept unless -RemoveData is
-given, so trained models survive an uninstall.
+(-Force skips the question). -WhatIf shows what would happen. The data folder is kept unless -RemoveData is given,
+so trained models survive an uninstall.
 
 .PARAMETER InstallDir
 The program folder. Default: the folder above this script when it holds install.json, else C:\DefectYolo.
 .PARAMETER DataDir
 Default: the one in install.json, else C:\ProgramData\DefectYolo.
+.PARAMETER Force
+Delete without asking (-Confirm:$false does not get through powershell -File).
 #>
 [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
 param(
     [string] $InstallDir,
     [string] $DataDir,
     [switch] $RemoveFiles,
-    [switch] $RemoveData
+    [switch] $RemoveData,
+    [switch] $Force
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,6 +41,7 @@ if (-not $InstallDir) {
     if ($above -and (Test-Path -LiteralPath (Join-Path $above 'install.json'))) { $InstallDir = $above }
 }
 $failures = 0
+if ($Force) { $ConfirmPreference = 'None' }  # no questions; -WhatIf still only shows
 
 try { $InstallDir = Assert-SafeRoot $InstallDir } catch { Write-Step FAIL $_.Exception.Message; exit 1 }
 $infoFile = Join-Path $InstallDir 'install.json'
