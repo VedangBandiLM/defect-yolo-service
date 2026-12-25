@@ -88,7 +88,8 @@ Rules:
 | Method and path | Purpose |
 |---|---|
 | `GET /v1/info` | Service, protocol, package versions, tasks, base models, allowed settings, device check |
-| `GET /v1/health` | `{ "ok": true, "busy": true, "queued": 1 }` |
+| `GET /v1/health` | Liveness, queue and readiness: see *Readiness* below |
+| `POST /v1/health/check` | Runs the readiness checks again now and answers like `GET /v1/health` |
 | `POST /v1/jobs` | Starts a job; `202 { "id", "state": "queued" }`, or `400` naming the bad field |
 | `GET /v1/jobs` | All jobs, newest first: `id`, `model`, `task`, `state`, `createdUtc` |
 | `GET /v1/jobs/{id}` | State, progress, epoch history, device, error, log tail |
@@ -180,6 +181,48 @@ downloads anything while a job runs.
     resume them.
 - **Job folder:** `<dataRoot>\jobs\<id>\` holds `request.json`, `state.json`, `progress.jsonl`, `log.txt`, `work\`
   (deleted when the job ends) and `package.zip`.
+
+
+### Readiness
+
+A machine that will train must be ready before the first job: the right packages, a usable GPU where one is
+expected, the base weights and a writable data root. The service checks this itself.
+
+- **When:** at start (in the background; the service answers at once), after `POST /v1/health/check`, and again
+  before each job starts.
+- **`GET /v1/health`:**
+
+```json
+{
+  "ok": true, "busy": false, "queued": 0,
+  "ready": false, "checking": false, "checkedUtc": "2026-12-26T08:00:00Z",
+  "requireGpu": true,
+  "gpu": { "usable": false, "name": "NVIDIA RTX A2000 12GB", "capability": "8.6", "driver": "553.24",
+           "torchCuda": "12.4", "reason": "torch.cuda.is_available() is False" },
+  "problems": [ { "code": "gpu_required", "message": "A GPU is required here, but PyTorch cannot use it: ..." } ],
+  "warnings": [ { "code": "weights_partial", "message": "yolo26s-cls.pt is not in the weights folder." } ]
+}
+```
+
+  - `ok` means the process answers. `ready` means jobs are accepted.
+  - While the first check runs, `checking` is true and `ready` false.
+  - Problem codes:
+    - `checking`;
+    - `packages`: a pinned package is missing or has another version;
+    - `torch` or `onnxruntime`: the package does not import;
+    - `weights_missing`: no base weights at all;
+    - `data_root`: not writable, or less than 5 GB free;
+    - `gpu_required`: see below.
+  - A warning never blocks; for example, some base models are missing, or there is no usable GPU when none is
+    required.
+- **`POST /v1/jobs` while not ready:** `503 { "error", "code": "not_ready", "problems": [...] }`, and nothing is
+  queued.
+- **requireGpu.** It is set by the service option `--require-gpu` or by `DYS_REQUIRE_GPU=1`, for a machine bought to
+  train on its GPU.
+  - Without a usable GPU the service is not ready.
+  - Jobs never fall back to the CPU: `device` `auto` means the GPU, and `cpu` is refused with `400`.
+- **GPU check.** The service creates a CUDA tensor and runs a small matrix product on it. A driver that is present
+  but too old, or a GPU too new for the installed PyTorch build, therefore shows as not usable, with the reason.
 
 ## 3. Model package (trainer to client to inference)
 
