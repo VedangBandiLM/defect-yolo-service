@@ -137,7 +137,7 @@ def run_job(job_dir: Path) -> int:
                                                           staging, check=control.check, log=log)
         report = {
             "format": "dys-report-1", "task": task, "classNames": class_names, "splits": counts,
-            "test": figures, "boxes": boxes,
+            "skipped": ds.skipped, "test": figures, "boxes": boxes,
             "val": {"bestEpoch": tr["bestEpoch"], "metrics": tr["valMetrics"]},
             "training": {"epochsRun": tr["epochsRun"], "bestEpoch": tr["bestEpoch"], "seconds": tr["seconds"],
                          "device": label, "deviceFallback": fallback, "frozenLayers": tr["frozenLayers"],

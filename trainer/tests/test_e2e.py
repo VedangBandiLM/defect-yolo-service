@@ -132,6 +132,7 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual((report["format"], report["task"]), ("dys-report-1", task))
         self.assertEqual(report["classNames"], manifest["classNames"])
         self.assertEqual(report["splits"]["test"], len(test_items))
+        self.assertEqual(set(report["skipped"]), {"noMask", "classificationOnly"})
         self.assertEqual(report["test"]["items"], len(test_items))
         for key in ("accuracy", "macroF1"):
             self.assertGreaterEqual(report["test"][key], 0.0)

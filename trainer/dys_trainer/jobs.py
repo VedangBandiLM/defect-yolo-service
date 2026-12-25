@@ -195,13 +195,20 @@ class JobManager:
     def delete(self, job_id: str) -> dict:
         from .worker import remove_tree
 
-        with self._lock:
-            job_dir = self.job_dir(job_id)
-            if job_id == self._running_id:
+        job_dir = self.job_dir(job_id)
+        deadline = time.monotonic() + 15
+        while True:
+            with self._lock:
+                if job_id != self._running_id:
+                    if job_id in self._queue:
+                        self._queue.remove(job_id)
+                    self._known.discard(job_id)
+                    break
+            # a worker that has written its last state is about to exit: wait for it rather than refuse
+            finished = read_json(job_dir / STATE_FILE).get("state") in TERMINAL
+            if not finished or time.monotonic() > deadline:
                 raise JobError(409, "conflict", f"job {job_id} is running; cancel it first")
-            if job_id in self._queue:
-                self._queue.remove(job_id)
-            self._known.discard(job_id)
+            time.sleep(0.1)
         remove_tree(job_dir)
         if job_dir.exists():
             raise JobError(500, "delete_failed", f"could not remove every file of job {job_id}")

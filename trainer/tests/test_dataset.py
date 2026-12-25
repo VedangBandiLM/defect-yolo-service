@@ -164,6 +164,10 @@ class MaskTests(unittest.TestCase):
         self.assertEqual([c.name for c in ds.job_classes("segment")], ["Dot", "Line"])
         self.assertTrue(all(i.cls != "Blot" for i in ds.job_items("segment")))
         self.assertTrue(any("classificationOnly" in w for w in ds.warnings))
+        blots = sum(1 for i in ds.items if i.cls == "Blot")
+        self.assertGreater(blots, 0)
+        self.assertEqual(ds.skipped, {"noMask": 0, "classificationOnly": blots})
+        self.assertEqual(load_dataset(self.root, task="classify").skipped, {"noMask": 0, "classificationOnly": 0})
 
     def test_mask_size_must_match(self):
         write_png(self.root / "masks" / "0001.png", np.zeros((5, 5), np.uint8))

@@ -41,7 +41,7 @@ class Client:
 
 
 class ApiTestBase(unittest.TestCase):
-    watchdog_minutes = 0.03  # 1.8 s: short enough to test, longer than the stand-in's gaps between lines
+    watchdog_minutes = 0.05  # 3 s: short enough to test, much longer than the stand-in's gaps between lines
 
     @classmethod
     def setUpClass(cls):
@@ -200,12 +200,12 @@ class ApiTests(ApiTestBase):
     def test_pause_lease_holds_training_and_the_watchdog(self):
         job_id = self.submit("fake slow")
         self.wait_state(job_id, "training")
-        status, body, _ = self.api.call("PUT", "/v1/inspecting", {"inspecting": True, "ttlSeconds": 3})
+        status, body, _ = self.api.call("PUT", "/v1/inspecting", {"inspecting": True, "ttlSeconds": 7})
         self.assertEqual((status, body["inspecting"]), (200, True))
         paused = self.wait(job_id, lambda j: j["paused"], timeout=5)
         self.assertEqual(paused["pauseReason"], "inspecting")
         progress_at_pause = paused["progress"]
-        time.sleep(2.0)  # longer than the 1.8 s watchdog: it must wait while the lease is live
+        time.sleep(3.5)  # longer than the 3 s watchdog: it must wait while the lease is live
         status, job, _ = self.api.call("GET", f"/v1/jobs/{job_id}")
         self.assertEqual(job["state"], "training")
         self.assertTrue(job["paused"])

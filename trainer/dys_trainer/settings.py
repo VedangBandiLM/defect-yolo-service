@@ -68,7 +68,7 @@ def base_models(weights_dir: Path) -> dict:
 
 def allowed_settings(default_watchdog: float) -> dict:
     out = {k: dict(v) for k, v in ALLOWED.items()}
-    out["watchdogMinutes"]["default"] = default_watchdog
+    out["watchdogMinutes"]["default"] = int(default_watchdog) if float(default_watchdog).is_integer() else default_watchdog
     return out
 
 

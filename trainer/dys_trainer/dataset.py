@@ -84,6 +84,7 @@ class Dataset:
     min_images_to_test: int
     items: list[DsItem]
     warnings: list[str] = field(default_factory=list)
+    skipped: dict = field(default_factory=lambda: {"noMask": 0, "classificationOnly": 0})
 
     def class_by_name(self, name: str) -> DsClass:
         return next(c for c in self.classes if c.name == name)
@@ -412,6 +413,7 @@ def _check_job(ds: Dataset, task: str) -> None:
     if task != "classify":
         skipped_no_mask = sum(1 for i in ds.items if not i.mask and not ds.class_by_name(i.cls).classification_only)
         skipped_only = sum(1 for i in ds.items if ds.class_by_name(i.cls).classification_only)
+        ds.skipped = {"noMask": skipped_no_mask, "classificationOnly": skipped_only}
         if skipped_no_mask:
             ds.warnings.append(f"{skipped_no_mask} item(s) have no mask and were skipped: {task} uses only items with masks.")
         if skipped_only:
