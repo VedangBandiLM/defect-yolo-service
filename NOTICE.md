@@ -13,3 +13,7 @@ exact pinned versions. The offline bundles carry the full licence texts.
 | OpenCV (opencv-python) | trainer | Apache-2.0 (OpenCV 4.5 and later) |
 | Pillow | trainer | MIT-CMU (HPND) |
 | .NET runtime and ASP.NET Core | inference | MIT |
+| Newtonsoft.Json | inference | MIT |
+| Microsoft.Extensions.Hosting.WindowsServices, System.ServiceProcess.ServiceController, System.Numerics.Tensors | inference | MIT |
+| xunit, xunit.runner.visualstudio (tests only, not shipped) | inference | Apache-2.0 |
+| Microsoft.NET.Test.Sdk, Microsoft.AspNetCore.Mvc.Testing (tests only, not shipped) | inference | MIT |
