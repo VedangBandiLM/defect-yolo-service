@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+# .NET
+bin/
+obj/
+*.user
+.vs/
+# Models, data and build output never go into the repository
+*.pt
+*.onnx
+*.safetensors
+/data/
+/dist/
+/bundle-out/
+*.zip
+# Local
+.claude/
+.vscode/
