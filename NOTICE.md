@@ -8,8 +8,10 @@ exact pinned versions. The offline bundles carry the full licence texts.
 | Ultralytics YOLO | trainer | AGPL-3.0 |
 | PyTorch, torchvision | trainer | BSD-3-Clause |
 | ONNX | trainer | Apache-2.0 |
+| onnxslim | trainer | MIT |
 | ONNX Runtime | trainer, inference | MIT |
 | NumPy | trainer | BSD-3-Clause |
+| psutil | trainer | BSD-3-Clause |
 | OpenCV (opencv-python) | trainer | Apache-2.0 (OpenCV 4.5 and later) |
 | Pillow | trainer | MIT-CMU (HPND) |
 | .NET runtime and ASP.NET Core | inference | MIT |
