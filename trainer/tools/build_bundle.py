@@ -309,7 +309,7 @@ def publish_inference(repo: Path, commit: str, work: Path, log=print) -> tuple[d
     if not dotnet:
         raise BundleError("dotnet is not installed: install the .NET 10 SDK, or build with --no-inference")
     sdk = subprocess.run([dotnet, "--version"], capture_output=True, text=True).stdout.strip()
-    src = work / "src"
+    src = work.resolve() / "src"  # the long form: a short (8.3) temp path would not match the PathMap below
     tar_bytes = git(repo, "archive", "--format=tar", commit, "inference", binary=True)
     with tarfile.open(fileobj=io.BytesIO(tar_bytes)) as tar:
         tar.extractall(src)  # our own commit's files, from git archive
