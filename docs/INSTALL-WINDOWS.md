@@ -267,8 +267,25 @@ C:\ProgramData\DefectYolo\         data folder (-DataDir)
 
 ## Test status
 
-- The GPU detection is tested with sample `nvidia-smi` outputs: compute capability 8.6 and 12.0, "GPU is lost",
-  "No devices were found" and a missing `nvidia-smi`.
-- The service and scheduled task registration has been checked as a printed plan (`-AutostartDryRun`) only; the
-  first real registration is on the site PC.
-- The `cu128` build has not run on any GPU yet.
+Tested on one PC: Windows 11, an NVIDIA T550 Laptop GPU (compute capability 7.5, driver 621.40), PowerShell 5.1, not
+as administrator, so always with `-NoAutostart` or `-AutostartDryRun`:
+
+- `-Torch auto -RequireGpu -Sizes n,s` from a repository checkout: it chose `cu124`, installed it from the PyTorch
+  index, downloaded and checked the weights, built the inference service with `dotnet publish`, passed the doctor's
+  training run on the GPU, and the final check found both services ready with the GPU required. About 21 minutes,
+  most of it the download. Run again into the same folders, it updated them in place in under a minute.
+- `-Torch cpu -Offline -Sizes n` from an offline bundle with the `cpu` wheels: ready in about 3.5 minutes, and again
+  in place.
+- With the trainer started with `--require-gpu`: a job asking for the CPU was refused (`400 gpu_required`), a job
+  trained on `cuda:0`, and the inference service imported and verified its package. `Check-DefectYolo -Demo` printed
+  `READY FOR THE DEMO`.
+- The GPU detection, with sample `nvidia-smi` outputs: compute capability 8.6 and 12.0, "GPU is lost", "No devices
+  were found" and a missing `nvidia-smi`.
+- `Uninstall-DefectYolo -RemoveFiles -RemoveData` on a test installation, with `-WhatIf` and for real.
+
+Not tested yet:
+
+- registering the service and the task for real (only the printed plan), and the trainer running as SYSTEM on the GPU;
+- the silent installation of Python, and installing as administrator;
+- an offline bundle with GPU wheels;
+- the `cu128` build, on any GPU.
