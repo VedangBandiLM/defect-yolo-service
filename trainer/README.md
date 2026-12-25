@@ -228,14 +228,24 @@ python -m unittest discover -s tests -t .
 ## Offline bundle
 
 ```
-python tools/build_bundle.py --out <folder> [--commit HEAD] [--wheelhouse <folder of .whl files>]
+python tools/build_bundle.py --out <folder> [--commit HEAD] [--wheelhouse cu124|cu128|cpu ...] [--weights <folder>]
+                             [--python-installer python-3.11.9-amd64.exe] [--no-inference | --inference-dir <folder>]
 ```
 
-Builds one zip from a git commit (never from the working folder; it refuses uncommitted changes), byte for byte the
-same each time. It holds the trainer, the contract, the licences, `bundle.json` (commit and the SHA-256 of every
-file), `requirements.lock.txt`, `INSTALL.md` and `notices.json`, with `<zip>.sha256` beside it. With `--wheelhouse` it
-also carries those wheels and their licence files, for installing without network; it downloads nothing. It refuses to
-build when a file contains the user name, the home folder path or a `--forbid` word.
+Builds one zip for installing on a site PC without network (see [`docs/INSTALL-WINDOWS.md`](../docs/INSTALL-WINDOWS.md)),
+from a git commit (never from the working folder; it refuses uncommitted changes), byte for byte the same each time.
+It holds `install/`, the trainer with its locks in `requirements/`, the inference service published self-contained
+for win-x64 from the same commit, the contract, the licences, `INSTALL-WINDOWS.md`, `bundle.json` (commit, versions
+and the SHA-256 of every file) and `notices.json`, with `<zip>.sha256` beside it. Optional parts:
+
+- `--wheelhouse VARIANT` adds `wheels/<variant>/`: every wheel of that variant's lock for CPython 3.11 on win_amd64,
+  fetched with `pip download --no-deps --only-binary=:all:` (nothing is installed) into `--wheel-cache` and reused from
+  there, and the licence files they carry. It refuses a wheelhouse that misses a pin or holds a wrong version.
+- `--weights` adds the base weights from a folder, each checked against the SHA-256 the installer pins.
+- `--python-installer` adds the Python 3.11 installer, checked against the installer's pin when it is that version.
+
+It refuses to build when a file, the inference build included, contains the user name, the home folder path or a
+`--forbid` word.
 
 ## Licence
 
