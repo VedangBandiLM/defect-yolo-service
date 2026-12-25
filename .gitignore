@@ -12,6 +12,8 @@ obj/
 # Models, data and build output never go into the repository
 *.pt
 *.onnx
+# ...except the tiny synthetic test models made by inference/tests/assets/make_models.py
+!/inference/tests/assets/*.onnx
 *.safetensors
 /data/
 /dist/
