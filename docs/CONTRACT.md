@@ -301,7 +301,9 @@ as `application/octet-stream` with `?width=&height=`.
     class's best region score, 0 when there is none.
 - **status:**
   - `ok`.
-  - `uncertain`: confidence below `decision.minConfidence`, or margin below `minMargin`.
+  - `uncertain`: for classify, confidence below `decision.minConfidence` or margin below `minMargin`. For segment and
+    detect, the best region's score below `minConfidence`; the margin does not count, because two different defects in
+    one image are not a doubt.
   - `nothing_found`: segment or detect found no region; `predictedLabel` is then `""`.
   - `error`: answered with HTTP 500 and `{ "status": "error", "error": "..." }`.
 - The service never answers with an earlier result after an error.

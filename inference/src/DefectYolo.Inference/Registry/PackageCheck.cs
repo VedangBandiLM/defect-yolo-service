@@ -189,18 +189,16 @@ public static class PackageCheck
 
     /// <summary>
     /// The answer's status as the contract defines it: nothing_found when a segment or detect model found no region,
-    /// uncertain when the confidence is below decision.minConfidence or the margin below minMargin, otherwise ok.
-    /// For classify this is the engine's own decision.
+    /// otherwise the engine's own decision: for classify, uncertain when the confidence is below decision.minConfidence
+    /// or the margin below minMargin; for segment and detect, uncertain when the best region's score is below
+    /// minConfidence. The margin does not count for regions: two different defects in one image are not a doubt.
     /// </summary>
     public static string StatusOf(InferenceResult r, ModelManifest m)
     {
         if (r.Status == InferenceStatus.Error || r.Status == InferenceStatus.Skipped) return "error";
         bool regions = ModelManifest.FindsRegions(m.Task);
         if (regions && (r.NoInstanceFound || r.Instances.Count == 0)) return "nothing_found";
-        var d = m.Decision;
-        bool marginCounts = regions || m.ClassNames.Count > 1;
-        bool uncertain = r.Confidence < d.MinConfidence || (marginCounts && r.Margin < d.MinMargin);
-        return uncertain ? "uncertain" : "ok";
+        return r.Status == InferenceStatus.Uncertain ? "uncertain" : "ok";
     }
 
     /// <summary>The regions of a segment or detect answer, best first; empty for classify.</summary>
