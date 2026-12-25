@@ -312,6 +312,14 @@ if ($Offline) {
     $restArgs = $pip + @('-r', $pins.File)
     $from = "$($DY.TorchIndex)$variant and PyPI"
 }
+if ($pins.Pip) {
+    # first pip itself: older ones (such as the pip 22.3 of Python 3.11.0) download a large wheel twice
+    $pipArgs = $pip + @("pip==$($pins.Pip)")
+    if ($Offline) { $pipArgs = $pip + @('--no-index', '--find-links', $wheels, "pip==$($pins.Pip)") }
+    $r = Invoke-Process -FilePath $venvPy -Arguments $pipArgs -WorkingDirectory $InstallDir -TimeoutSeconds 900
+    if ($r.ExitCode -ne 0) { Stop-Install "pip could not update itself to $($pins.Pip): $(($r.Output | Select-Object -Last 3) -join ' ') (network or proxy? see the log)" }
+    Write-Step OK "pip $($pins.Pip) in the virtual environment."
+}
 $size = 'about 200 MB'
 if ($variant -ne 'cpu') { $size = 'about 2.5 GB, which can take a while' }
 Write-Step INFO "Installing torch $($pins.Torch) and torchvision $($pins.TorchVision) from $from ($size)."

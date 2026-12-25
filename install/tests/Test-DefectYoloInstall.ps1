@@ -167,6 +167,8 @@ Test-Case 'torch pins per variant come from the locks' {
     Assert-Equal '2.7.1+cu128' (Get-TorchPins -RequirementsDir $req -Variant cu128).Torch
     Assert-Equal '0.22.1+cu128' (Get-TorchPins -RequirementsDir $req -Variant cu128).TorchVision
     Assert-Equal '2.6.0+cpu' (Get-TorchPins -RequirementsDir $req -Variant cpu).Torch
+    Assert-Equal '25.3' (Get-TorchPins -RequirementsDir $req -Variant cu124).Pip
+    Assert-Equal '25.3' (Get-TorchPins -RequirementsDir $req -Variant cu128).Pip
     Assert-Throws { Get-TorchPins -RequirementsDir $req -Variant cu999 } '*missing*'
 }
 Test-Case 'weight names and their pinned hashes' {

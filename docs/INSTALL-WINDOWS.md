@@ -221,8 +221,9 @@ installed.
 4. Finds Python 3.11 (64-bit) with `py -3.11` or the registry, or installs it silently for all users from
    `-PythonInstaller`, the bundle's `python\` folder or python.org (pinned version 3.11.9, pinned SHA-256, signature
    checked).
-5. Makes the virtual environment `C:\DefectYolo\trainer\.venv` and installs torch and torchvision from the PyTorch
-   index of the build (or the bundle's wheels), then the rest of that build's lock (`trainer\requirements\<build>.txt`).
+5. Makes the virtual environment `C:\DefectYolo\trainer\.venv`, updates its pip to the pinned version, and installs
+   torch and torchvision from the PyTorch index of the build (or the bundle's wheels), then the rest of that build's
+   lock (`trainer\requirements\<build>.txt`).
 6. Copies the trainer to `C:\DefectYolo\trainer` and records the build in `trainer\torch-variant.txt`, so the doctor
    and the service check against the right lock. Copies these scripts to `C:\DefectYolo\install`.
 7. Puts the base weights in `C:\DefectYolo\weights`, from the bundle or from the Ultralytics release, each checked

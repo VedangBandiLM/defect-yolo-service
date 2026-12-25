@@ -307,16 +307,26 @@ function Select-TorchVariant {
 }
 
 function Get-TorchPins {
-    # The torch and torchvision pins of a variant's lock: @{ Torch = '2.6.0+cu124'; TorchVision = '0.21.0+cu124' }.
+    # The torch, torchvision and pip pins of a variant's lock and the files it includes with -r:
+    # @{ Torch = '2.6.0+cu124'; TorchVision = '0.21.0+cu124'; Pip = '25.3' (or $null); File = <the variant's lock> }.
     param([Parameter(Mandatory)] [string] $RequirementsDir, [Parameter(Mandatory)] [string] $Variant)
     $file = Join-Path $RequirementsDir "$Variant.txt"
     if (-not (Test-Path -LiteralPath $file)) { throw "The lock $file is missing." }
     $pins = @{}
-    foreach ($line in Get-Content -LiteralPath $file) {
-        if ($line -match '^\s*(torch|torchvision)==([^\s#;]+)') { $pins[$Matches[1]] = $Matches[2] }
+    $queue = New-Object System.Collections.Generic.Queue[string]
+    $queue.Enqueue($file)
+    $seen = @{}
+    while ($queue.Count -gt 0) {
+        $f = $queue.Dequeue()
+        if ($seen.ContainsKey($f) -or -not (Test-Path -LiteralPath $f)) { continue }
+        $seen[$f] = $true
+        foreach ($line in Get-Content -LiteralPath $f) {
+            if ($line -match '^\s*(torch|torchvision|pip)==([^\s#;]+)') { $pins[$Matches[1]] = $Matches[2] }
+            elseif ($line -match '^\s*-r\s+(\S+)') { $queue.Enqueue((Join-Path (Split-Path -Parent $f) $Matches[1])) }
+        }
     }
     if (-not $pins.ContainsKey('torch') -or -not $pins.ContainsKey('torchvision')) { throw "$file pins no torch or torchvision." }
-    return @{ Torch = $pins['torch']; TorchVision = $pins['torchvision']; File = $file }
+    return @{ Torch = $pins['torch']; TorchVision = $pins['torchvision']; Pip = $pins['pip']; File = $file }
 }
 
 # ----------------------------------------------------------------------------------------------- Python

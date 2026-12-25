@@ -1,6 +1,8 @@
 # Shared pins of the trainer: every installed package, direct and transitive, as tested (Windows 11, Python 3.11),
 # except torch, torchvision and sympy, which depend on the PyTorch variant. Never installed alone: cu124.txt,
-# cu128.txt and cpu.txt each include this file.
+# cu128.txt and cpu.txt each include this file. pip is pinned too: install/Install-DefectYolo.ps1 updates the
+# virtual environment's pip to this version first, because older ones (such as the pip 22.3 of Python 3.11.0)
+# download the 2.5 GB GPU build of torch twice.
 anyio==4.16.0
 certifi==2026.11.20
 charset-normalizer==3.5.3
@@ -25,6 +27,7 @@ onnxslim==0.1.82
 opencv-python==5.1.0.95
 packaging==26.4
 pillow==13.0.0
+pip==25.3
 protobuf==7.37.1
 psutil==7.2.2
 requests==2.34.2
