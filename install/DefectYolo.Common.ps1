@@ -507,7 +507,10 @@ function Invoke-Http {
         try { $json = $text | ConvertFrom-Json } catch { }
         return @{ Status = $status; Json = $json; Text = $text; Error = $null }
     } catch {
-        return @{ Status = 0; Json = $null; Text = ''; Error = $_.Exception.Message }
+        # the innermost message ("Unable to connect to the remote server"), not PowerShell's "Exception calling ..."
+        $ex = $_.Exception
+        while ($ex.InnerException) { $ex = $ex.InnerException }
+        return @{ Status = 0; Json = $null; Text = ''; Error = $ex.Message }
     }
 }
 

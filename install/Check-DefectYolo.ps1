@@ -15,7 +15,8 @@ scheduled task, and asks both services for GET /v1/health. When the trainer is n
 its checks again (POST /v1/health/check) first, unless -NoRecheck is given.
 
 .PARAMETER InstallDir
-Default C:\DefectYolo (for install.json).
+The program folder (for install.json). Default: the folder above this script when it holds install.json, else
+C:\DefectYolo.
 .PARAMETER TrainerPort
 Default: from install.json, else 5180.
 .PARAMETER InferencePort
@@ -29,7 +30,7 @@ How long to wait for a trainer that is still checking. Default 240.
 #>
 [CmdletBinding()]
 param(
-    [string] $InstallDir = 'C:\DefectYolo',
+    [string] $InstallDir,
     [int] $TrainerPort = 0,
     [int] $InferencePort = 0,
     [switch] $Demo,
@@ -38,7 +39,16 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'DefectYolo.Common.ps1')
+# Windows PowerShell 5.1 leaves $PSScriptRoot empty in param() defaults when started with -File, so it is set here
+$here = $PSScriptRoot
+if (-not $here) { $here = Split-Path -Parent $MyInvocation.MyCommand.Path }
+. (Join-Path $here 'DefectYolo.Common.ps1')
+if (-not $InstallDir) {
+    # the copy in <program folder>\install checks the folder above it; elsewhere the default program folder
+    $InstallDir = 'C:\DefectYolo'
+    $above = Split-Path -Parent $here
+    if ($above -and (Test-Path -LiteralPath (Join-Path $above 'install.json'))) { $InstallDir = $above }
+}
 $problems = 0
 
 function Add-Problem { param([string] $Message) $script:problems++; Write-Step FAIL $Message }
@@ -83,7 +93,10 @@ if ($smi.Status -eq 'ok') {
     $apps = Invoke-Process -FilePath $exe -Arguments @('--query-compute-apps=pid,process_name,used_memory', '--format=csv,noheader') -TimeoutSeconds 30
     $mem = Invoke-Process -FilePath $exe -Arguments @('--query-gpu=memory.used,memory.total', '--format=csv,noheader') -TimeoutSeconds 30
     $using = @($apps.Output | Where-Object { $_ -match '\S' -and $_ -notmatch 'No running' })
-    if ($mem.ExitCode -eq 0 -and $mem.Output) { Write-Step OK "GPU memory used: $(($mem.Output | Select-Object -First 1).Trim())." }
+    if ($mem.ExitCode -eq 0 -and $mem.Output) {
+        $parts = @((($mem.Output | Select-Object -First 1) -split ',') | ForEach-Object { $_.Trim() })
+        if ($parts.Count -eq 2) { Write-Step OK "GPU memory in use: $($parts[0]) of $($parts[1])." }
+    }
     if ($using.Count -gt 0) {
         $status = 'OK'
         if ($Demo) { $status = 'WARN' }

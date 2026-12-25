@@ -45,7 +45,7 @@ Default 5181.
 #>
 [CmdletBinding()]
 param(
-    [string] $Source = (Split-Path -Parent $PSScriptRoot),
+    [string] $Source,
     [string] $InstallDir = 'C:\DefectYolo',
     [string] $DataDir = (Join-Path $env:ProgramData 'DefectYolo'),
     [ValidateSet('auto', 'cu124', 'cu128', 'cpu')] [string] $Torch = 'auto',
@@ -60,7 +60,11 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'DefectYolo.Common.ps1')
+# Windows PowerShell 5.1 leaves $PSScriptRoot empty in param() defaults when started with -File, so it is set here
+$here = $PSScriptRoot
+if (-not $here) { $here = Split-Path -Parent $MyInvocation.MyCommand.Path }
+if (-not $Source) { $Source = Split-Path -Parent $here }
+. (Join-Path $here 'DefectYolo.Common.ps1')
 
 $startedAt = Get-Date
 $tempProcesses = New-Object System.Collections.Generic.List[object]
@@ -336,7 +340,7 @@ Write-TextFile -Path (Join-Path $trainerDst 'torch-variant.txt') -Text "$variant
 # the scripts to check and uninstall later, the licences and the guide
 $installDst = Join-Path $InstallDir 'install'
 New-Item -ItemType Directory -Path $installDst -Force | Out-Null
-Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1' -File | Copy-Item -Destination $installDst -Force
+Get-ChildItem -LiteralPath $here -Filter '*.ps1' -File | Copy-Item -Destination $installDst -Force
 foreach ($f in 'LICENSE', 'NOTICE.md', 'docs\LICENSING.md', 'docs\INSTALL-WINDOWS.md', 'INSTALL-WINDOWS.md') {
     $p = Join-Path $Source $f
     if (Test-Path -LiteralPath $p) { Copy-Item -LiteralPath $p -Destination $InstallDir -Force }

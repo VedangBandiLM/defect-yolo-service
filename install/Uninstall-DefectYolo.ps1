@@ -14,20 +14,29 @@ folder, .defect-yolo-data in the data folder), never a drive root or a system fo
 given, so trained models survive an uninstall.
 
 .PARAMETER InstallDir
-Default: C:\DefectYolo.
+The program folder. Default: the folder above this script when it holds install.json, else C:\DefectYolo.
 .PARAMETER DataDir
 Default: the one in install.json, else C:\ProgramData\DefectYolo.
 #>
 [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
 param(
-    [string] $InstallDir = 'C:\DefectYolo',
+    [string] $InstallDir,
     [string] $DataDir,
     [switch] $RemoveFiles,
     [switch] $RemoveData
 )
 
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'DefectYolo.Common.ps1')
+# Windows PowerShell 5.1 leaves $PSScriptRoot empty in param() defaults when started with -File, so it is set here
+$here = $PSScriptRoot
+if (-not $here) { $here = Split-Path -Parent $MyInvocation.MyCommand.Path }
+. (Join-Path $here 'DefectYolo.Common.ps1')
+if (-not $InstallDir) {
+    # the copy in <program folder>\install checks the folder above it; elsewhere the default program folder
+    $InstallDir = 'C:\DefectYolo'
+    $above = Split-Path -Parent $here
+    if ($above -and (Test-Path -LiteralPath (Join-Path $above 'install.json'))) { $InstallDir = $above }
+}
 $failures = 0
 
 try { $InstallDir = Assert-SafeRoot $InstallDir } catch { Write-Step FAIL $_.Exception.Message; exit 1 }
