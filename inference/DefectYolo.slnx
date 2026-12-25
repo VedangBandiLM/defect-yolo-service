@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DefectYolo.Engine/DefectYolo.Engine.csproj" />
+    <Project Path="src/DefectYolo.Inference/DefectYolo.Inference.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DefectYolo.Tests/DefectYolo.Tests.csproj" />
+  </Folder>
+</Solution>
