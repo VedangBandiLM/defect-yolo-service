@@ -1,0 +1,90 @@
+name: trainer
+
+on:
+  push:
+    paths:
+      - "trainer/**"
+      - "spec/**"
+      - "docs/CONTRACT.md"
+      - ".github/workflows/trainer.yml"
+  pull_request:
+    paths:
+      - "trainer/**"
+      - "spec/**"
+      - "docs/CONTRACT.md"
+      - ".github/workflows/trainer.yml"
+  workflow_dispatch:
+    inputs:
+      e2e:
+        description: "Fetch the nano base weights from Ultralytics and run the end-to-end training tests on the CPU"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: trainer
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: trainer/requirements.lock.txt
+
+      # CPU PyTorch from the PyTorch index first; the lock's torch==2.6.0 pin then matches the installed 2.6.0+cpu.
+      - name: Install the pinned packages (CPU PyTorch)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements.lock.txt
+          python -m pip list
+
+      - name: Environment check (no weights, no GPU)
+        run: |
+          mkdir -p "$RUNNER_TEMP/no-weights"
+          python -m dys_trainer doctor --data-root "$RUNNER_TEMP/dys-data" --weights-dir "$RUNNER_TEMP/no-weights"
+
+      # The end-to-end tests skip themselves here: no weights folder is set.
+      - name: Unit tests
+        run: python -m unittest discover -s tests -t . -v
+
+      - name: Fetch base weights (pinned SHA-256)
+        if: github.event_name == 'workflow_dispatch' && inputs.e2e
+        run: |
+          python - <<'EOF'
+          import hashlib, os, pathlib, urllib.request
+          base = "https://github.com/ultralytics/assets/releases/download/v8.4.0/"
+          pins = {
+              "yolo26n-cls.pt": "0dd6f8dbc448870ac98a3cbb7156f923f7ce21fed3755d4019169ffffd279e81",
+              "yolo26n-seg.pt": "361fbfabab285c3237700b6bb91d7ecfa602cd945fffda8dbe1242829b71e73f",
+              "yolo26n.pt": "9b09cc8bf347f0fc8a5f7657480587f25db09b34bf33b0652110fb03a8ad4fef",
+          }
+          folder = pathlib.Path(os.environ["RUNNER_TEMP"]) / "weights"
+          folder.mkdir(parents=True, exist_ok=True)
+          for name, sha in pins.items():
+              data = urllib.request.urlopen(base + name, timeout=120).read()
+              got = hashlib.sha256(data).hexdigest()
+              if got != sha:
+                  raise SystemExit(f"{name}: SHA-256 {got} is not the pinned {sha}")
+              (folder / name).write_bytes(data)
+              print(f"{name}: {len(data)} bytes, SHA-256 as pinned")
+          EOF
+
+      - name: End-to-end tests (classify, segment, detect on the CPU)
+        if: github.event_name == 'workflow_dispatch' && inputs.e2e
+        env:
+          DYS_E2E_ALL: "1"
+        run: |
+          export DYS_TEST_WEIGHTS="$RUNNER_TEMP/weights"
+          python -m unittest tests.test_e2e -v
