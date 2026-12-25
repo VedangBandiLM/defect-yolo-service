@@ -320,6 +320,9 @@ def publish_inference(repo: Path, commit: str, work: Path, log=print) -> tuple[d
     args = [dotnet, "publish", str(project), "-p:PublishProfile=win-x64", f"-p:PublishDir={out}{os.sep}",
             "-p:ContinuousIntegrationBuild=true", "-p:Deterministic=true", "-p:DebugType=none",
             "-p:DebugSymbols=false", "-p:GenerateDocumentationFile=false", "-p:IsTransformWebConfigDisabled=true",
+            # the temporary folder's path would otherwise reach the assembly (the names of file-local types,
+            # such as the regex generator's, carry a hash of their source path)
+            f"-p:PathMap={src}{os.sep}=/_/",
             "-p:UseSharedCompilation=false", "-nodeReuse:false", "-nologo"]  # no build servers left running
     log("running: dotnet publish (self-contained win-x64) of the commit's inference service, SDK " + sdk)
     env = dict(os.environ, DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_NOLOGO="1")
