@@ -1,6 +1,6 @@
-# Every installed package, direct and transitive, as tested (Windows 11, Python 3.11.0).
-# torch and torchvision: "+cu124" from https://download.pytorch.org/whl/cu124 or "+cpu" from
-# https://download.pytorch.org/whl/cpu; the pins below match either build.
+# Shared pins of the trainer: every installed package, direct and transitive, as tested (Windows 11, Python 3.11),
+# except torch, torchvision and sympy, which depend on the PyTorch variant. Never installed alone: cu124.txt,
+# cu128.txt and cpu.txt each include this file.
 anyio==4.16.0
 certifi==2026.11.20
 charset-normalizer==3.5.3
@@ -28,9 +28,6 @@ pillow==13.0.0
 protobuf==7.37.1
 psutil==7.2.2
 requests==2.34.2
-sympy==1.13.1
-torch==2.6.0
-torchvision==0.21.0
 truststore==0.10.5
 typing_extensions==4.16.0
 ultralytics==8.4.251

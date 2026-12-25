@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -19,14 +20,26 @@ def _weights_dir(value: str | None, data_root: Path) -> Path:
 
 
 def probe_device_main() -> int:
+    """One JSON line: ONNX Runtime and PyTorch import, and the GPU check (common.cuda_usable) on GPU 0."""
     import warnings
 
-    result = {"cudaAvailable": False, "usable": False, "reason": None, "gpu": None}
+    result = {"cudaAvailable": False, "usable": False, "reason": None, "gpu": None, "torch": None, "torchError": None,
+              "torchCuda": None, "capability": None, "onnxruntime": None, "onnxruntimeProviders": None,
+              "onnxruntimeError": None}
+    try:
+        import onnxruntime as ort
+
+        result["onnxruntime"] = ort.__version__
+        result["onnxruntimeProviders"] = list(ort.get_available_providers())
+    except Exception as exc:
+        result["onnxruntimeError"] = f"{type(exc).__name__}: {' '.join(str(exc).split())[:300]}"
     try:
         import torch
 
         from .common import cuda_usable
 
+        result["torch"] = torch.__version__
+        result["torchCuda"] = torch.version.cuda
         with warnings.catch_warnings(record=True):
             warnings.simplefilter("always")
             result["cudaAvailable"] = bool(torch.cuda.is_available()) if torch.version.cuda else False
@@ -34,9 +47,26 @@ def probe_device_main() -> int:
         result.update(usable=usable, reason=reason, gpu=detail.get("gpu"), torchCuda=detail.get("torchCuda"),
                       capability=detail.get("capability"))
     except Exception as exc:
-        result["reason"] = f"PyTorch could not be checked: {type(exc).__name__}: {exc}"
+        message = f"{type(exc).__name__}: {' '.join(str(exc).split())[:300]}"
+        if result["torch"] is None:
+            result["torchError"] = message
+        result["reason"] = f"PyTorch could not be checked: {message}"
     print(json.dumps(result), flush=True)
     return 0
+
+
+def _log_to_file(path: Path, keep_bytes: int = 10 * 2 ** 20) -> None:
+    """Sends stdout and stderr to `path` (appending). A file over 10 MB is first renamed to <name>.1."""
+    path = path.resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if path.is_file() and path.stat().st_size > keep_bytes:
+            os.replace(path, path.with_name(path.name + ".1"))
+    except OSError:
+        pass
+    stream = open(path, "a", encoding="utf-8", buffering=1, errors="replace")
+    sys.stdout = stream
+    sys.stderr = stream
 
 
 def main(argv=None) -> int:
@@ -56,6 +86,9 @@ def main(argv=None) -> int:
                                          "<data-root>/weights)")
     s.add_argument("--watchdog-minutes", type=float, default=20.0,
                    help="stop a worker that writes no progress for this long (default 20)")
+    s.add_argument("--require-gpu", action="store_true",
+                   help="not ready without a usable GPU, and jobs never run on the CPU (also DYS_REQUIRE_GPU=1)")
+    s.add_argument("--log-file", help="append the service's log to this file instead of the console")
 
     w = sub.add_parser("worker", help="run one job (started by the service)")
     w.add_argument("job_dir")
@@ -65,6 +98,11 @@ def main(argv=None) -> int:
     d.add_argument("--data-root")
     d.add_argument("--weights-dir")
     d.add_argument("--json", action="store_true", help="print the result as JSON")
+    d.add_argument("--report", help="also write the result as JSON to this file")
+    d.add_argument("--require-gpu", action="store_true",
+                   help="a GPU that PyTorch cannot use is a problem, as for serve --require-gpu (also DYS_REQUIRE_GPU=1)")
+    d.add_argument("--device", default="auto", help="device for --full: auto (default), cpu or a GPU index such as 0; "
+                                                    "a GPU index never falls back to the CPU")
 
     g = sub.add_parser("samples", help="write a synthetic sample dataset")
     g.add_argument("out")
@@ -79,17 +117,27 @@ def main(argv=None) -> int:
     if a.command == "serve":
         from .server import serve
 
+        from .readiness import require_gpu_from_env
+
         root = _data_root(a.data_root)
-        return serve(a.host, a.port, root, _weights_dir(a.weights_dir, root), a.watchdog_minutes)
+        if a.log_file:
+            _log_to_file(Path(a.log_file))
+        return serve(a.host, a.port, root, _weights_dir(a.weights_dir, root), a.watchdog_minutes,
+                     require_gpu=a.require_gpu or require_gpu_from_env())
     if a.command == "worker":
         from .worker import run_job
 
         return run_job(Path(a.job_dir))
     if a.command == "doctor":
         from .doctor import run_doctor
+        from .readiness import require_gpu_from_env
 
         root = _data_root(a.data_root)
-        return run_doctor(root, _weights_dir(a.weights_dir, root), full=a.full, as_json=a.json)
+        if not re.fullmatch(r"auto|cpu|\d{1,2}", a.device):
+            p.error("--device must be auto, cpu or a GPU index such as 0")
+        return run_doctor(root, _weights_dir(a.weights_dir, root), full=a.full, as_json=a.json,
+                          require_gpu=a.require_gpu or require_gpu_from_env(), device=a.device,
+                          report=Path(a.report) if a.report else None)
     if a.command == "samples":
         from .samples import generate_dataset
 

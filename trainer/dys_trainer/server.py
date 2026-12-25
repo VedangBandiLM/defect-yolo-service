@@ -7,14 +7,12 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
 import sys
-import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import PROTOCOL, SERVICE_NAME, __version__
+from . import PROTOCOL, SERVICE_NAME, __version__, readiness
 from .common import dumps, package_versions, utc_now
 from .control import lease_until
 from .jobs import JobError, JobManager
@@ -25,6 +23,7 @@ JOB = r"(?P<id>[A-Za-z0-9-]{1,64})"
 ROUTES = [
     ("GET", re.compile(r"^/v1/info$"), "info"),
     ("GET", re.compile(r"^/v1/health$"), "health"),
+    ("POST", re.compile(r"^/v1/health/check$"), "health_check"),
     ("POST", re.compile(r"^/v1/jobs$"), "create_job"),
     ("GET", re.compile(r"^/v1/jobs$"), "list_jobs"),
     ("GET", re.compile(rf"^/v1/jobs/{JOB}$"), "get_job"),
@@ -38,46 +37,51 @@ ROUTES = [
 
 
 def probe_device(timeout: float = 180.0) -> dict:
-    """The GPU check, run in a child process so a hung driver cannot block the service."""
-    try:
-        r = subprocess.run([sys.executable, "-m", "dys_trainer", "probe-device"], capture_output=True, text=True,
-                           timeout=timeout, env=dict(os.environ, PYTHONIOENCODING="utf-8"),
-                           cwd=str(Path(__file__).resolve().parent.parent))
-        line = [x for x in r.stdout.splitlines() if x.startswith("{")]
-        if not line:
-            return {"cudaAvailable": False, "usable": False, "gpu": None,
-                    "reason": f"the GPU check failed: {' '.join((r.stderr or '').split())[-300:]}"}
-        return json.loads(line[-1])
-    except subprocess.TimeoutExpired:
-        return {"cudaAvailable": False, "usable": False, "gpu": None,
-                "reason": f"the GPU check did not finish within {timeout:g} s"}
+    """The GPU check, run in a child process so a hung driver cannot block the service (readiness.probe_environment)."""
+    return readiness.probe_environment(timeout)
 
 
 class Service:
+    """The service's state: the job manager and the readiness checks (docs/CONTRACT.md, section 2, Readiness).
+
+    `checker` returns a readiness result (readiness.collect); tests give a stand-in. `require_gpu` is the service's
+    --require-gpu: without a usable GPU the service is not ready, and jobs never run on the CPU.
+    """
+
     def __init__(self, data_root: Path, weights_dir: Path, watchdog_minutes: float = 20.0, worker_command=None,
-                 check_device: bool = True, log=None):
+                 log=None, require_gpu: bool = False, checker=None):
         self.data_root = Path(data_root).resolve()
         self.weights_dir = Path(weights_dir).resolve()
         self.watchdog_minutes = float(watchdog_minutes)
+        self.require_gpu = bool(require_gpu)
         self.log = log or (lambda m: print(f"{utc_now()} {m}", flush=True))
-        self.jobs = JobManager(self.data_root, self.weights_dir, watchdog_minutes, worker_command, log=self.log)
-        self.check_device = check_device
-        self.device = {"cudaAvailable": None, "usable": False, "gpu": None,
-                       "reason": "the GPU check is still running" if check_device else "not checked"}
+        if checker is None:
+            def checker():
+                return readiness.collect(self.data_root, self.weights_dir, self.require_gpu)
+        self.readiness = readiness.Readiness(checker, self.require_gpu, log=self.log)
+        self.jobs = JobManager(self.data_root, self.weights_dir, watchdog_minutes, worker_command, log=self.log,
+                               preflight=self.preflight)
         self.packages = None
 
     def start(self) -> None:
         self.data_root.mkdir(parents=True, exist_ok=True)
         self.jobs.start()
-        if self.check_device:
-            threading.Thread(target=self._probe, name="device-probe", daemon=True).start()
-
-    def _probe(self) -> None:
-        self.device = probe_device()
-        self.log(f"device check: usable={self.device.get('usable')} reason={self.device.get('reason')}")
+        self.readiness.start()
 
     def stop(self) -> None:
         self.jobs.stop()
+
+    def preflight(self) -> list:
+        """The readiness checks again, just before a worker starts: [] when ready, else the problems."""
+        result = self.readiness.run()
+        return [] if result.get("ready") else list(result.get("problems") or [])
+
+    @property
+    def device(self) -> dict:
+        result = self.readiness.result
+        if result is None or not result.get("device"):
+            return {"cudaAvailable": None, "usable": False, "gpu": None, "reason": "the GPU check is still running"}
+        return result["device"]
 
     def info(self) -> dict:
         if self.packages is None:
@@ -86,8 +90,9 @@ class Service:
             "service": SERVICE_NAME, "version": __version__, "protocol": PROTOCOL,
             "packages": self.packages, "tasks": list(TASKS),
             "baseModels": base_models(self.weights_dir),
-            "settings": allowed_settings(self.watchdog_minutes),
+            "settings": allowed_settings(self.watchdog_minutes, self.require_gpu),
             "device": self.device,
+            "requireGpu": self.require_gpu,
             "weightsDir": str(self.weights_dir),
         }
 
@@ -117,8 +122,9 @@ class Handler(BaseHTTPRequestHandler):
     def send_json(self, status: int, obj) -> None:
         self._send(status, dumps(obj).encode("utf-8"), "application/json; charset=utf-8")
 
-    def send_error_json(self, status: int, code: str, message: str, extra: dict | None = None) -> None:
-        body = dumps({"error": message, "code": code}).encode("utf-8")
+    def send_error_json(self, status: int, code: str, message: str, extra: dict | None = None,
+                        fields: dict | None = None) -> None:
+        body = dumps({"error": message, "code": code, **(fields or {})}).encode("utf-8")
         self._send(status, body, "application/json; charset=utf-8", extra)
 
     def read_json_body(self):
@@ -184,13 +190,30 @@ class Handler(BaseHTTPRequestHandler):
     def info(self):
         self.send_json(200, self.service.info())
 
-    def health(self):
+    def _health_body(self) -> dict:
         jobs = self.service.jobs
-        self.send_json(200, {"ok": True, "busy": jobs.busy, "queued": jobs.queued, "running": jobs.running_id})
+        body = {"ok": True, "busy": jobs.busy, "queued": jobs.queued, "running": jobs.running_id}
+        body.update(self.service.readiness.snapshot())
+        return body
+
+    def health(self):
+        self.send_json(200, self._health_body())
+
+    def health_check(self):
+        self.service.readiness.run()
+        self.send_json(200, self._health_body())
 
     def create_job(self):
-        body = self.read_json_body()
-        request = validate_request(body, self.service.weights_dir, self.service.watchdog_minutes)
+        body = self.read_json_body()  # read first, so the connection stays in step even when the answer is 503
+        state = self.service.readiness.snapshot()
+        if not state["ready"]:
+            problems = state["problems"]
+            message = "this machine is not ready to train: " + "; ".join(p["message"] for p in problems)
+            self.send_error_json(503, "not_ready", message, {"Retry-After": "10"} if state["checking"] else None,
+                                 {"problems": problems})
+            return
+        request = validate_request(body, self.service.weights_dir, self.service.watchdog_minutes,
+                                   require_gpu=self.service.require_gpu)
         self.send_json(202, self.service.jobs.submit(request))
 
     def list_jobs(self):
@@ -254,12 +277,18 @@ def make_server(service: Service, host: str, port: int) -> ThreadingHTTPServer:
     return server
 
 
-def serve(host: str, port: int, data_root: Path, weights_dir: Path, watchdog_minutes: float) -> int:
-    service = Service(data_root, weights_dir, watchdog_minutes)
+def serve(host: str, port: int, data_root: Path, weights_dir: Path, watchdog_minutes: float,
+          require_gpu: bool = False) -> int:
+    service = Service(data_root, weights_dir, watchdog_minutes, require_gpu=require_gpu)
+    try:
+        server = make_server(service, host, port)
+    except OSError as exc:
+        service.log(f"cannot listen on {host}:{port}: {exc} (is another program using the port?)")
+        return 2
     service.start()
-    server = make_server(service, host, port)
     service.log(f"{SERVICE_NAME} {__version__} listening on http://{host}:{server.server_address[1]} "
-                f"(data root {service.data_root}, weights {service.weights_dir})")
+                f"(data root {service.data_root}, weights {service.weights_dir}"
+                + (", GPU required" if require_gpu else "") + "); readiness check running")
     try:
         server.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:

@@ -1,0 +1,11 @@
+# PyTorch variant "cpu": no NVIDIA GPU; training runs on the CPU, more slowly. Tested (the CI runs on it).
+#
+# torch and torchvision come from https://download.pytorch.org/whl/cpu, everything else from PyPI:
+#   pip install --no-deps torch==2.6.0+cpu torchvision==0.21.0+cpu --index-url https://download.pytorch.org/whl/cpu
+#   pip install -r requirements/cpu.txt
+# Wheels for cp311 win_amd64 are on that index: torch-2.6.0+cpu-cp311-cp311-win_amd64.whl,
+# torchvision-0.21.0+cpu-cp311-cp311-win_amd64.whl.
+torch==2.6.0+cpu
+torchvision==0.21.0+cpu
+sympy==1.13.1
+-r common.txt

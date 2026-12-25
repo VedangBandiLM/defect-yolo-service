@@ -1,0 +1,14 @@
+# PyTorch variant "cu124", the default: NVIDIA GPUs with compute capability below 10.0 (CUDA 12.4 build).
+# Tested on Windows 11 with Python 3.11.
+#
+# torch and torchvision come from https://download.pytorch.org/whl/cu124, everything else from PyPI:
+#   pip install --no-deps torch==2.6.0+cu124 torchvision==0.21.0+cu124 --index-url https://download.pytorch.org/whl/cu124
+#   pip install -r requirements/cu124.txt
+# Wheels for cp311 win_amd64 are on that index: torch-2.6.0+cu124-cp311-cp311-win_amd64.whl,
+# torchvision-0.21.0+cu124-cp311-cp311-win_amd64.whl.
+# NVIDIA driver on Windows: 551.61 or newer (CUDA 12.4 GA); from 525 on it works through CUDA minor version
+# compatibility. See docs/INSTALL-WINDOWS.md.
+torch==2.6.0+cu124
+torchvision==0.21.0+cu124
+sympy==1.13.1
+-r common.txt

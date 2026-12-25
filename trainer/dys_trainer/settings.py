@@ -66,9 +66,12 @@ def base_models(weights_dir: Path) -> dict:
             for task, names in BASE_MODELS.items()}
 
 
-def allowed_settings(default_watchdog: float) -> dict:
+def allowed_settings(default_watchdog: float, require_gpu: bool = False) -> dict:
     out = {k: dict(v) for k, v in ALLOWED.items()}
     out["watchdogMinutes"]["default"] = int(default_watchdog) if float(default_watchdog).is_integer() else default_watchdog
+    if require_gpu:
+        out["device"]["allowed"] = [d for d in out["device"]["allowed"] if d != "cpu"]
+        out["cpuFallback"] = {"default": False, "forced": True}
     return out
 
 
@@ -132,8 +135,12 @@ def validate_settings(settings, default_watchdog: float = 20) -> dict:
     return out
 
 
-def validate_request(body, weights_dir: Path, default_watchdog: float = 20) -> dict:
-    """Checks a POST /v1/jobs body and returns the normalised request. Raises FieldError naming the field."""
+def validate_request(body, weights_dir: Path, default_watchdog: float = 20, require_gpu: bool = False) -> dict:
+    """Checks a POST /v1/jobs body and returns the normalised request. Raises FieldError naming the field.
+
+    With require_gpu (the service's --require-gpu), device "cpu" is refused, cpuFallback is forced to false and the
+    request carries "requireGpu": true, so the worker never trains on the CPU.
+    """
     if not isinstance(body, dict):
         raise FieldError("body", "a JSON object is needed")
     model = body.get("model")
@@ -149,6 +156,11 @@ def validate_request(body, weights_dir: Path, default_watchdog: float = 20) -> d
         raise FieldError("baseModel", f"the weights {base} are not in the weights folder; the service never downloads "
                                       "anything, so put the file there first", code="weights_missing")
     settings = validate_settings(body.get("settings"), default_watchdog)
+    if require_gpu:
+        if settings["device"] == "cpu":
+            raise FieldError("settings.device", "this service requires a GPU (--require-gpu), so \"cpu\" is not "
+                                                "allowed; use \"auto\" or a GPU index", code="gpu_required")
+        settings["cpuFallback"] = False
     dataset = body.get("dataset")
     if not isinstance(dataset, dict):
         raise FieldError("dataset", "an object with path and sha256 is needed")
@@ -170,5 +182,8 @@ def validate_request(body, weights_dir: Path, default_watchdog: float = 20) -> d
     requested_by = body.get("requestedBy")
     if requested_by is not None and (not isinstance(requested_by, str) or len(requested_by) > 200):
         raise FieldError("requestedBy", "a string of at most 200 characters is needed")
-    return {"model": model, "task": task, "baseModel": base, "settings": settings,
-            "dataset": {"path": str(folder), "sha256": sha.lower()}, "requestedBy": requested_by}
+    out = {"model": model, "task": task, "baseModel": base, "settings": settings,
+           "dataset": {"path": str(folder), "sha256": sha.lower()}, "requestedBy": requested_by}
+    if require_gpu:
+        out["requireGpu"] = True
+    return out

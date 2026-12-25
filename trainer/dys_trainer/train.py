@@ -19,20 +19,28 @@ class DeviceError(Exception):
     pass
 
 
-def resolve_device(requested: str, cpu_fallback: bool, probe) -> tuple[str, str, str | None, dict]:
+def resolve_device(requested: str, cpu_fallback: bool, probe,
+                   require_gpu: bool = False) -> tuple[str, str, str | None, dict]:
     """(device for Ultralytics, device label for the job, fallback reason or None, probe details).
 
     `probe(index)` returns (usable, reason, details), as common.cuda_usable.
     auto: GPU 0 when it passes the check, else the CPU. cpu: always the CPU. "N": GPU N; when it fails the check
     the CPU, unless cpu_fallback is false, in which case DeviceError.
+    require_gpu (the service's --require-gpu): never the CPU. "cpu" is a DeviceError, and so is a GPU that fails the
+    check, whatever cpu_fallback says.
     """
     requested = str(requested)
     if requested == "cpu":
+        if require_gpu:
+            raise DeviceError("this service requires a GPU (--require-gpu), but the job asks for the CPU")
         return "cpu", "cpu", None, {}
     index = 0 if requested == "auto" else int(requested)
     usable, reason, detail = probe(index)
     if usable:
         return str(index), f"cuda:{index}", None, detail
+    if require_gpu:
+        raise DeviceError(f"a GPU is required here (--require-gpu), but GPU {index} is not usable: {reason}; the job "
+                          "was not trained on the CPU")
     if requested != "auto" and not cpu_fallback:
         raise DeviceError(f"GPU {requested} was requested but is not usable: {reason}")
     return "cpu", "cpu", reason, detail

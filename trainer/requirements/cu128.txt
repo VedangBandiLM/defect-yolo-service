@@ -1,0 +1,14 @@
+# PyTorch variant "cu128": NVIDIA GPUs with compute capability 10.0 or higher (Blackwell, for example the RTX 50
+# series), which need a CUDA 12.8 build. NOT YET TESTED ON A GPU: the pins agree with the requirements the packages
+# declare, but nothing has been installed or trained with them.
+#
+# torch and torchvision come from https://download.pytorch.org/whl/cu128, everything else from PyPI:
+#   pip install --no-deps torch==2.7.1+cu128 torchvision==0.22.1+cu128 --index-url https://download.pytorch.org/whl/cu128
+#   pip install -r requirements/cu128.txt
+# Wheels for cp311 win_amd64 are on that index: torch-2.7.1+cu128-cp311-cp311-win_amd64.whl,
+# torchvision-0.22.1+cu128-cp311-cp311-win_amd64.whl. torch 2.7 needs sympy 1.13.3 or newer.
+# NVIDIA driver on Windows: 570.65 or newer (CUDA 12.8 GA). See docs/INSTALL-WINDOWS.md.
+torch==2.7.1+cu128
+torchvision==0.22.1+cu128
+sympy==1.14.0
+-r common.txt

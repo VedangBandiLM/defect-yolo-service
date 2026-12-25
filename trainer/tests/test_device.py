@@ -112,6 +112,19 @@ class ResolveDeviceTests(unittest.TestCase):
             resolve_device("0", False, probe)
         self.assertIn("driver lost", str(ctx.exception))
 
+    def test_require_gpu_never_falls_back_to_the_cpu(self):
+        probe, _ = self.probe(True)
+        self.assertEqual(resolve_device("auto", False, probe, require_gpu=True)[:3], ("0", "cuda:0", None))
+        probe, calls = self.probe(False, "GPU is lost")
+        for requested, fallback in (("auto", True), ("auto", False), ("0", True), ("1", True)):
+            with self.assertRaises(DeviceError) as ctx:
+                resolve_device(requested, fallback, probe, require_gpu=True)
+            self.assertIn("GPU is lost", str(ctx.exception))
+            self.assertIn("not trained on the CPU", str(ctx.exception))
+        with self.assertRaises(DeviceError) as ctx:
+            resolve_device("cpu", True, probe, require_gpu=True)
+        self.assertIn("requires a GPU", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

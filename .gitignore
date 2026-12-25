@@ -22,3 +22,5 @@ obj/
 # Local
 .claude/
 .vscode/
+# written by the installer: the PyTorch variant installed
+trainer/torch-variant.txt
