@@ -2,7 +2,6 @@ using System.Net;
 using DefectYolo.Inference;
 using DefectYolo.Inference.Api;
 using DefectYolo.Inference.Registry;
-using Microsoft.Extensions.Hosting.WindowsServices;
 
 // The inference service: see inference/README.md and docs/CONTRACT.md section 4.
 //   DefectYolo.Inference.exe [--port 5181] [--data-root D:\models] [--bind 127.0.0.1] [--intra-op-threads 2]
@@ -11,7 +10,8 @@ using Microsoft.Extensions.Hosting.WindowsServices;
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
     Args = args,
-    ContentRootPath = WindowsServiceHelpers.IsWindowsService() ? AppContext.BaseDirectory : null,
+    // appsettings.json is read from the program's folder, whatever the current directory is.
+    ContentRootPath = AppContext.BaseDirectory,
 });
 
 builder.Configuration.AddCommandLine(args, new Dictionary<string, string>

@@ -11,7 +11,7 @@ namespace DefectYolo.Inference.Registry;
 /// <list type="bullet">
 /// <item>classify: the same predicted class, and confidence within 0.001;</item>
 /// <item>segment and detect: the same number of regions, the same classes, box corners within 1 pixel and scores
-/// within 0.001.</item>
+/// within 0.001 (the regions' scores, the item's confidence and its per-class scores).</item>
 /// </list>
 /// </summary>
 public static class PackageCheck
@@ -37,7 +37,7 @@ public static class PackageCheck
                 var image = ImageDecoder.Decode(File.ReadAllBytes(path), maxPixels);
                 actual = engine.Infer(image, item.Id);
                 reason = ModelManifest.FindsRegions(manifest.Task)
-                    ? CompareRegions(item, actual, result.Worst)
+                    ? CompareRegions(item, actual, manifest.ClassNames, result.Worst)
                     : CompareClassify(item, actual, result.Worst);
             }
             catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException)
@@ -105,7 +105,7 @@ public static class PackageCheck
         return null;
     }
 
-    private static string CompareRegions(CheckItem expected, InferenceResult actual, CheckWorst worst)
+    private static string CompareRegions(CheckItem expected, InferenceResult actual, IList<string> classNames, CheckWorst worst)
     {
         bool expectedError = string.Equals(expected.Status, "error", StringComparison.OrdinalIgnoreCase);
         if (actual.Status == InferenceStatus.Error) return expectedError ? null : "the engine failed: " + actual.Error;
@@ -143,7 +143,41 @@ public static class PackageCheck
             if (reason == null && ds > ScoreTolerance + Epsilon)
                 reason = "a " + w.Class + " score is " + F(got[best].Score) + ", check.json says " + F(w.Score) + ": more than " + F(ScoreTolerance) + " apart";
         }
+
+        // The item's confidence (the best region's score, 0 when nothing was found) and its scores (each class's best
+        // region score) are compared too, with the same tolerance, so check.json must agree with itself.
+        if (expected.Confidence != null)
+        {
+            double actualConfidence = got.Count == 0 ? 0 : actual.Confidence;
+            double dc = Math.Abs(expected.Confidence.Value - actualConfidence);
+            worst.Confidence = Math.Max(worst.Confidence, dc);
+            if (reason == null && dc > ConfidenceTolerance + Epsilon)
+                reason = "confidence " + F(actualConfidence) + ", check.json says " + F(expected.Confidence.Value) + ": a difference of " + F(dc) + ", more than " + F(ConfidenceTolerance);
+        }
+        if (expected.Scores != null && expected.Scores.Count > 0)
+        {
+            int classCount = classNames.Count;
+            var best = BestScorePerClass(actual, classCount);
+            if (expected.Scores.Count != classCount)
+                return reason ?? "check.json gives " + expected.Scores.Count + " scores for " + classCount + " classes";
+            for (int i = 0; i < classCount; i++)
+            {
+                double d = Math.Abs(expected.Scores[i] - best[i]);
+                worst.Score = Math.Max(worst.Score, d);
+                if (reason == null && d > ScoreTolerance + Epsilon)
+                    reason = "the best " + Quote(classNames[i]) + " score is " + F(best[i]) + ", check.json says " + F(expected.Scores[i]) + ": more than " + F(ScoreTolerance) + " apart";
+            }
+        }
         return reason;
+    }
+
+    /// <summary>Each class's best region score, 0 for a class with no region.</summary>
+    private static double[] BestScorePerClass(InferenceResult r, int classCount)
+    {
+        var best = new double[classCount];
+        foreach (var i in r.Instances ?? new List<SegInstance>())
+            if (i.ClassIndex >= 0 && i.ClassIndex < classCount) best[i.ClassIndex] = Math.Max(best[i.ClassIndex], i.Score);
+        return best;
     }
 
     private static double MaxCornerDifference(double[] a, double[] b)

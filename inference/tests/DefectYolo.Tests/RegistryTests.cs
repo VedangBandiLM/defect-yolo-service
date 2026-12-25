@@ -218,6 +218,29 @@ namespace DefectYolo.Tests
         }
 
         [Fact]
+        public async Task A_detect_item_whose_confidence_or_scores_disagree_fails()
+        {
+            using var r = NewRegistry();
+            var conf = PackageBuilder.Detect();
+            conf.EditCheck = c => c.Items.First(i => i.Regions.Count > 0).Confidence += 0.002;
+            var rec = await Import(r, "d", conf.BuildZip());
+            Assert.False(rec.Verified);
+            Assert.Contains("confidence", rec.Check.Failures.Single().Reason);
+            Assert.Equal(0.002, rec.Check.Worst.Confidence, 6);
+
+            var scores = PackageBuilder.Detect();
+            scores.EditCheck = c => c.Items.First(i => i.Regions.Count > 0).Scores[1] += 0.0015;
+            rec = await Import(r, "d", scores.BuildZip());
+            Assert.False(rec.Verified);
+            Assert.Contains("score", rec.Check.Failures.Single().Reason);
+
+            var fine = PackageBuilder.Detect();
+            fine.EditCheck = c => c.Items.First(i => i.Regions.Count > 0).Confidence += 0.0009;
+            rec = await Import(r, "d", fine.BuildZip());
+            Assert.True(rec.Verified, rec.Reason);
+        }
+
+        [Fact]
         public async Task A_package_without_check_json_is_kept_but_not_verifiable()
         {
             using var r = NewRegistry();
