@@ -392,7 +392,7 @@ if (Test-Path -LiteralPath $bundleExe) {
     Remove-DirectorySafe -Path $staging -Root $InstallDir
     $inferenceFrom = Join-Path $staging 'inference'
     Write-Step INFO 'Building the inference service with dotnet publish (self-contained, win-x64).'
-    $r = Invoke-Process -FilePath $dotnet.Source -Arguments @('publish', $csproj, '-p:PublishProfile=win-x64', "-p:PublishDir=$inferenceFrom\", '-nologo') -Stream -Show '(error|-> )'
+    $r = Invoke-Process -FilePath $dotnet.Source -Arguments @('publish', $csproj, '-p:PublishProfile=win-x64', "-p:PublishDir=$inferenceFrom\", '-p:UseSharedCompilation=false', '-nodeReuse:false', '-nologo') -Stream -Show '(error|-> )'
     if ($r.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $inferenceFrom 'DefectYolo.Inference.exe'))) {
         Stop-Install "dotnet publish failed: $(($r.Output | Select-Object -Last 3) -join ' ')"
     }
